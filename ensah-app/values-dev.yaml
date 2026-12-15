@@ -2,8 +2,7 @@ api:
   replicas: 1
   image:
     repository: ghcr.io/7hsk/ensah-api
-    tag: "1.0"
+    tag: "1230b5a059fde804eef987e2ead1092c509f966a"
     pullPolicy: IfNotPresent
-
 postgres:
   storage: 1Gi
