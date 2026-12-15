@@ -1,0 +1,9 @@
+api:
+  replicas: 1
+  image:
+    repository: ghcr.io/7hsk/ensah-api
+    tag: "1.0"
+    pullPolicy: IfNotPresent
+
+postgres:
+  storage: 1Gi

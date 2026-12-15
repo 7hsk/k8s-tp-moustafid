@@ -1,0 +1,100 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: frontend-html
+data:
+  nginx.conf: |
+    pid /tmp/nginx.pid;
+    events {}
+    http {
+      access_log /dev/stdout;
+      error_log /dev/stderr;
+      client_body_temp_path /tmp/client;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      server {
+        listen {{ .Values.frontend.port }};
+        root /usr/share/nginx/html;
+        default_type text/html;
+        location / { try_files $uri /index.html; }
+        location = /nginx.conf { return 404; }
+      }
+    }
+  index.html: |
+    <!DOCTYPE html>
+    <html lang="fr">
+    <head>
+      <meta charset="UTF-8">
+      <title>TP 7 Kubernetes</title>
+    </head>
+    <body>
+      <h1>Compteur de visites - {{ .Release.Namespace }}</h1>
+      <pre id="out">Chargement...</pre>
+      <script>
+        fetch('/api/visites')
+          .then(r => r.json())
+          .then(d => document.getElementById('out').textContent = JSON.stringify(d, null, 2))
+          .catch(e => document.getElementById('out').textContent = 'Erreur: ' + e);
+      </script>
+    </body>
+    </html>
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: {{ .Values.frontend.replicas }}
+  selector:
+    matchLabels:
+      app: frontend
+  strategy: {type: Recreate}
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: "{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}"
+          imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - containerPort: {{ .Values.frontend.port }}
+          command: ["nginx", "-c", "/usr/share/nginx/html/nginx.conf", "-g", "daemon off;"]
+          readinessProbe:
+            httpGet: {path: /, port: {{ .Values.frontend.port }} }
+            periodSeconds: 3
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - name: html
+              mountPath: /usr/share/nginx/html
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - name: html
+          configMap:
+            name: frontend-html
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+spec:
+  selector:
+    app: frontend
+  ports:
+    - port: 80
+      targetPort: {{ .Values.frontend.port }}
